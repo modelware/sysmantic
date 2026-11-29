@@ -19,6 +19,9 @@ it, see the [README](README.md).
   - [Style the views](#style-the-views)
   - [Work in a notebook](#work-in-a-notebook)
   - [Change the model](#change-the-model)
+  - [Compare versions](#compare-versions)
+  - [Review a pull request](#review-a-pull-request)
+  - [Merge versions](#merge-versions)
   - [Export and import](#export-and-import)
   - [Use it from programs](#use-it-from-programs)
   - [Check it in CI](#check-it-in-ci)
@@ -58,6 +61,13 @@ rename, completion and formatting, the Sysmantic panel for questions, the graph 
 standard views. This
 manual opens with *Sysmantic: Open Manual*, or the book icon in the panel.
 
+Find a model element by name with **Go to Symbol in Workspace** (⌘T on macOS, Ctrl+T on
+Windows/Linux). It searches named SysML and KerML declarations across the workspace, including
+unopened files and current unsaved edits. Results show the owner and location; Enter jumps to
+the declared name. Matching is case-insensitive and fuzzy, so `spcft` can find `Spacecraft`.
+Standard-library bundles do not appear in this search. Use **Go to Symbol in Editor** (⌘⇧O /
+Ctrl+Shift+O) to search only the current file, or **Go to Definition** (F12) on a reference.
+
 ### With AI agents
 
 Agents can read, compute with and change your model through Sysmantic, on the same live model you
@@ -80,6 +90,13 @@ command:
 ```
 
 Then ask in plain words: "Which requirements fail, and why?"
+
+Agents can also work with **changes**: "What does my uncommitted work do to the model?", "Explain
+pull request 42 and draft review comments", "Show me how this change looks in the descent stage",
+"What would renaming this part affect?". They compare versions element by element, read and show
+the views a change affects, preview edits before making them, and write a pull request's review
+page with draft comments that you edit and publish. Two ready-made prompts start these:
+*Review a pull request* and *Explain my changes*.
 
 ### On the command line
 
@@ -188,6 +205,13 @@ Palette:
 | *Open Grid View* | Tables of a package's elements, a table per kind, with their ids, types, documentation, metadata, values and traces; and matrices of their relationships (satisfy, dependencies, allocation) | A package or definition |
 | *Open Geometry View* | Parts as the Geometry library's solids, sized by their dimensions and placed by their coordinate frames, in three dimensions | A part whose parts are shaped (`:> ShapeItems::Cylinder`, …) |
 
+The Sequence View's **Timeline** presentation of timeslices and snapshots is a Sysmantic
+extension: shaded bands group snapshots, and cards show values and performed actions. These
+bands and cards are not prescribed SysML v2 Sequence View notation. The toolbar identifies
+this presentation explicitly and counts lifelines, snapshots, and messages separately. No
+message arrows are inferred from snapshot values or performed actions. Long names and card
+contents wrap; abbreviated participant breadcrumbs retain their full path in a tooltip.
+
 A `view` you declare in the model opens as it declares: as the standard view it is defined by
 (`view propulsion : StandardViewDefinitions::InterconnectionView { expose Rocket; }`), else as
 its rendering asks (`render asElementTable;`), of what it exposes. *Open View* opens it so (on
@@ -279,6 +303,11 @@ in the model, its name:
 
 The kinds: `.view-general`, `.view-interconnection`, `.view-action-flow`, `.view-state-transition`,
 `.view-sequence`, `.view-grid`, `.view-geometry`.
+
+At a crossing, a short clearance behind one line distinguishes it from a junction. Shared tree
+trunks stay connected. Style the clearance with `.edge .crossing-gap`; its color is `--canvas`
+by default. Arrowheads follow the line's color, including when highlighted, and exports embed
+their colors for standalone SVG readers.
 
 A stylesheet can change how the views look and what they leave out (`display: none`), not what
 they show or where: the layout is the views' own.
@@ -407,6 +436,272 @@ Name what to change, and Sysmantic edits the files for you, touching only that.
 Changes apply all or nothing, and the answer shows each file's diff and the problems added or
 fixed. `--dry-run` previews them; `--if-version <n>` refuses them if the model changed since.
 
+### Compare versions
+
+See what changed in the model between two versions: elements added, removed, renamed and moved,
+and each property that changed, rather than the lines of text.
+
+```sh
+sysmantic diff                  # the last commit and the working tree
+sysmantic diff main             # a branch, tag or commit and the working tree
+sysmantic diff v1.0 v2.0        # two revisions
+sysmantic diff old.sysml new.sysml
+sysmantic diff --pr 42            # a pull or merge request (see Review a pull request)
+```
+
+During a merge, `sysmantic diff` compares as Sysmantic Changes does: a clean merge with its merge
+base; each conflicted file's current and incoming changes with their common ancestor.
+
+```
+~ changed attribute Rover::battery::mass  rover.sysml:14
+    value: 3 [kg] → 3.4 [kg]
++ added part Rover::spareWheel  rover.sysml:22
+~ renamed part def Rover::Engine → Rover::Motor (3 references follow)  rover.sysml:5
+- removed attribute Rover::Mast::height  rover.sysml:30
+```
+
+- Layout, `//` notes and the order of members are not changes, except where order means
+  something: the ends of a connection, succession, flow or transition, and the parameters of an
+  action or calculation.
+- References updated only to follow a confirmed rename or move are grouped under that change.
+  Their original and new spellings, files and lines remain available in `referenceUpdates` and
+  in VS Code's expandable **N references updated** group. Clicking one opens its exact text diff.
+  References can also be grouped for a unique structural rename when its entire matched subtree is unchanged apart from the outer name; the rename remains marked inferred. Fuzzy or ambiguous matches retain independent reference changes.
+- Unique explicit short names (`<id>`) take precedence over long names, including cross-file
+  moves and swapped names. They are SysML short names, not globally assigned UUIDs. Otherwise,
+  matching uses names and conservative structural similarity; inferred matches are flagged.
+  Tied or near-tied rename candidates, ambiguous moves and multiple edited unnamed declarations
+  remain additions/removals with an identity issue rather than being paired by position.
+- References resolve against each version's complete source set and the current workspace's
+  configured libraries, shared by both versions. Imported and qualified spellings of the same
+  target compare equally, including aliases, quoted names, inherited members and expression
+  references. The same spelling resolving to a different target is a real delta. This does not
+  equate arbitrary algebraic expressions or convert quantities such as `1[kW]` and `1000[W]`.
+- Exact property deltas remain authoritative. A short `summary` describes recognizable changes,
+  such as a lower bound changing from `0 [W]` to `1 [W]`, without guessing engineering intent.
+- An element whose text did not change but now means something else, because another change
+  made the same text resolve elsewhere (`:>> mass` redefining another `mass` once its owner
+  specializes another definition), is a **consequence**, listed under that change.
+- A reference elsewhere that resolved before and does not now, because a change removed, renamed
+  or moved what it names, is listed under that change (**breaks N references**).
+- Documentation that changed only to follow a rename is grouped under the rename.
+- `--json` includes `complete` and `issues`, with side, file, line, kind and explanation. Syntax
+  errors, unsupported conversion, unresolved/ambiguous references and ambiguous identities make
+  `complete` false. Zero detected changes in an incomplete comparison is not proof of equality.
+  The CLI reports them on stderr. VS Code lists references that resolve in neither version, and
+  those the changes broke or fixed, apart from the issues that may hide a change (**Comparison
+  issues**), and calls the comparison incomplete only for those.
+- The conservative merge driver continues validating written properties and tokens, independently
+  of reference-resolution normalization in review diffs.
+
+To have `git diff` show model files this way, in the repository:
+
+```sh
+echo '*.sysml diff=sysmantic' >> .gitattributes
+echo '*.kerml diff=sysmantic' >> .gitattributes
+git config diff.sysmantic.command "sysmantic diff"
+```
+
+In VS Code, **Source Control → Sysmantic Changes** updates automatically, including unsaved
+model edits. It normally compares with HEAD; during a clean pending merge it compares the
+combined result with the merge base. The changes show as a tree of the model, with the Model
+Explorer's icons (or by file: **Group Changes by…**). Click a change to see its text in the two
+versions with a few lines around it (a move shows where it was and where it is); click one of its
+properties for the whole file. **Compare Semantically with…** compares with a branch, tag or
+commit you pick (click it again to pick another); the **×** beside it goes back to uncommitted
+changes, and **Compare Text** shows a file's text against that revision. Without Git, in the
+Explorer: **Select for Semantic Compare** on a model file or folder, then **Compare Semantically
+with Selected** on another (or select both and choose it). During conflicts, the tree compares Git's Current and Incoming stages
+with their ancestor, without parsing the conflict-marked working file. During rebase, Incoming
+is the replayed commit. Competing property changes are explained; text or comment conflicts may
+exist even when no declaration changes compete. No files are saved by the comparison.
+
+**Compare View…** on a semantic change finds nearby affected views from the same before/after
+snapshots. No saved view definitions are required. It considers the original and new element,
+their owners, affected reference contexts, and applicable model-declared views. Empty projections
+and scopes with no visible difference are omitted. The picker offers up to 24 ranked candidates;
+it is not an exhaustive enumeration of every possible model view.
+
+The selected view uses a read-only comparison presentation: **+ only in** the later version,
+**− only in** the earlier one, and **△ changed**. These describe visible content: a moved element can leave one view while still
+existing in the model. Graph views keep common elements in one layout; removed context stays visible.
+Changed graph nodes have a tinted header, a broad outline that retains its screen thickness
+when zooming out, and a corner badge: **+**, **−**, or **Δ**. Unchanged context has neutral accents.
+Grid views show a Change column and old → new cell values, and retain removed matrix marks.
+Sequence views compare lifelines, events, snapshot values, and declared messages. These markers
+are Sysmantic comparison annotations, not additional SysML notation. Comparison exports include
+a legend. The view marks the selected change; other differences show as in the later
+version. **Show All Changes in This View** (in the editor's title bar) marks every visible
+difference in its scope. Reopen Compare View from the latest tree to capture newer edits.
+Geometry comparison is not currently offered. Incomplete comparisons and inferred identity
+matches remain explicit.
+
+For PR review, check out the PR with **GitHub Pull Requests**, then open its
+**GitHub Pull Request** view. **Sysmantic Changes in Pull Request #N** loads
+its semantic changes automatically, with the same grouping picker. The Source
+Control pane continues comparing local edits or merge/rebase changes independently.
+Click a PR delta to open GitHub's commentable review diff; it never submits a review.
+PR discovery uses the checked-out branch association and existing review documents,
+or GitHub.com metadata with an existing sign-in (public PRs also work anonymously).
+If commits are missing, fetch the PR and its target branch first.
+
+In the local **Sysmantic Changes** tree, hover over a primary delta and choose **Discard
+Changes**, or use its context menu. Confirming reverses that delta and its associated
+reference updates as one undoable workspace edit. Other changes are preserved. Original
+member position and reference spellings are restored where they remain valid. An empty file
+created by the discarded change is removed. It is
+available against HEAD, including unsaved edits; PR, historical, merge-base and conflict
+comparisons remain read-only. Unstage affected files first: discard edits the working model,
+not Git's index. If the model changes during confirmation, refresh and try again.
+Dependencies or unsupported inverses that cannot be restored safely are refused without
+changing files. After applying, save changed buffers normally.
+
+For editor integrations, `sysmantic discard --snapshot-input --json` reads `{before, after,
+change}` and returns a read-only plan containing exact before/after file texts and diffs.
+The `change` must be a primary delta from the same snapshot comparison.
+
+### Review a pull request
+
+Review a pull request (GitHub) or merge request (GitLab) by what it changes in the model.
+
+**In VS Code**, check out a pull request with the **GitHub Pull Requests** extension: **Sysmantic
+Changes in Pull Request** shows its semantic changes, with **Compare View** for each change's
+views; click a change to comment on it in the request's diff. For a GitLab merge request, open one
+of its changed files in the **GitLab Workflow** extension: **Sysmantic Changes in Merge Request**
+(in GitLab's sidebar) does the same. The request's commits must be fetched.
+
+**In a browser**, without checking it out: `sysmantic review` writes one HTML file for the
+request, compared from where it branched off its target, as the forge shows it.
+
+```sh
+sysmantic review --pr 42        # fetched from the repository's remote
+```
+
+It writes `semantic-review-pr-42.html` (`-mr-` for a merge request; or `--output <file>`); open it in a
+browser. The page works out everything as you go, from the file alone:
+
+- **Changes**, as a tree of the model: each change's views, marking just that change (**All
+  changes** marks the rest), its text, the problems it introduces or fixes, and its
+  consequences. Mark each one reviewed (`x` marks it and moves on; `j` and `k` step).
+- **Problems** introduced and fixed, each linked to its change; click a location for its lines.
+  Code in notebooks and query files (`.ipynb`, `.rq`, `.sparql`) that still names what a change
+  removed, renamed or moved, by its old name, is flagged on that change.
+- **Verdicts** of requirements and constraints that changed, those violated, and why the rest
+  cannot be decided.
+- **Comments** on a change or on any line, then **Publish**: one review of the request
+  (Comment, Approve or Request changes) with your comments, using a token you create on the
+  page's link. Comments on lines the request changes go on those lines; the others in the
+  review's text. The semantic summary is not repeated in reviews: CI posts it once (below).
+
+Where the remote does not tell: `--repo <owner/name>`, `--forge github|gitlab`, and `--base
+<branch>` for a target other than the default branch. `sysmantic diff --pr 42` gives the same
+changes as text.
+
+**Sysmantic Professional.** Reviewing a request, in VS Code or with `sysmantic review`, is free
+for a public request on github.com or gitlab.com. Any other (a private or internal repository,
+GitHub Enterprise, a self-hosted GitLab) needs a Sysmantic Professional licence key, from
+[Modelware](https://www.modelware.io/sysmantic):
+
+- **In CI or a terminal:** set `SYSMANTIC_LICENSE` to the key (a CI secret), or put it in the file
+  `~/.config/sysmantic/license` (`%APPDATA%\sysmantic\license` on Windows).
+- **In VS Code:** run **Sysmantic: Enter Licence Key**.
+
+`sysmantic license` shows which edition this copy is and until when its key is valid. Comparing
+versions (Sysmantic Changes, `sysmantic diff`) never needs a key.
+
+**In GitHub Actions**, the [Sysmantic Review](https://github.com/modelware/sysmantic-review) action
+comments the request's semantic summary on each pull request, with a link that opens the review
+page in the browser (the comment is updated on each push). Add
+`.github/workflows/semantic-review.yml`:
+
+```yaml
+name: Semantic Review
+on: pull_request
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: modelware/sysmantic-review@v1
+        # private repositories: with: { license: "${{ secrets.SYSMANTIC_LICENSE }}" }
+```
+
+The same, step by step, to adapt: run the command for the run's request; `--summary <file.md>`
+also writes the request's semantic summary (its changes, problems introduced and fixed, verdicts
+changed) for a comment:
+
+```yaml
+on: pull_request
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          curl -fsSL https://github.com/modelware/sysmantic/releases/latest/download/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: sysmantic review --pr ${{ github.event.number }} --summary summary.md
+        env: { SYSMANTIC_LICENSE: "${{ secrets.SYSMANTIC_LICENSE }}" }   # private repositories
+      - id: page
+        uses: actions/upload-artifact@v7
+        with: { path: "semantic-review-pr-${{ github.event.number }}.html", archive: false }
+      - run: |
+          awk -v url="${{ steps.page.outputs.artifact-url }}" '{ print } NR == 2 { print "[Open the review page](" url ") to see each change in its views and comment on it."; print "" }' summary.md > comment.md
+          gh pr comment ${{ github.event.number }} --edit-last --create-if-none --body-file comment.md
+        env: { GH_TOKEN: "${{ github.token }}" }
+```
+
+A GitLab CI job in merge request pipelines:
+
+```yaml
+semantic-review:
+  rules: [{ if: $CI_PIPELINE_SOURCE == "merge_request_event" }]
+  variables: { GIT_DEPTH: 0 }
+  script:
+    - curl -fsSL https://github.com/modelware/sysmantic/releases/latest/download/install.sh | sh
+    - ~/.local/bin/sysmantic review --pr "$CI_MERGE_REQUEST_IID" --summary summary.md    # SYSMANTIC_LICENSE as a masked CI/CD variable, for private projects
+    - cat summary.md
+  artifacts: { paths: [semantic-review-mr-*.html, summary.md], expose_as: Semantic review }
+```
+
+### Merge versions
+
+A conservative Git merge driver can resolve text conflicts caused by formatting or independent
+edits: different properties edited on each side (even on the same line), and elements added,
+removed, renamed or moved on one side while the other side changes different elements. It
+compares each side with the common ancestor, merges tokens (including notes), and checks that
+the result has exactly both sides' changes and parses successfully. It does not format the
+file: whitespace, line endings and notes are preserved, except where a branch edited them.
+
+Enable it for a repository after installing a `sysmantic` version with `merge` on your PATH:
+
+```sh
+echo '*.sysml merge=sysmantic' >> .gitattributes
+echo '*.kerml merge=sysmantic' >> .gitattributes
+git config merge.sysmantic.name 'Sysmantic semantic merge'
+git config merge.sysmantic.driver 'sysmantic merge "%O" "%A" "%B" %L "%P"'
+git config merge.sysmantic.recursive binary
+```
+
+Commit `.gitattributes`; each clone needs the local `git config` setup and the command installed.
+This applies to merges (including `git pull --no-rebase`) and `git rebase --merge` (including
+`git pull --rebase` when using Git's merge backend). It does not apply to `git rebase --apply`.
+
+Both sides changing the same element differently (different values for one property, a rename
+on one side and a removal on the other, …), overlapping text or comment edits, invalid syntax,
+duplicate names and ambiguous matches remain conflicts. A conflict is marked as Git marks one,
+around the lines in conflict, with the current, ancestor and incoming text; when the lines
+themselves would merge but the model would not (both sides adding an element of the same name),
+the whole file is marked instead. Resolve conflicts and continue Git as usual.
+
+This is a single-file driver: it does not resolve library names, prove type correctness, check
+cross-file constraints or settle Git's file-level rename/delete conflicts. Run `sysmantic check`
+after integrating changes. A clean merge is agreement on edits, not proof of model validity.
+
 ### Export and import
 
 Save your model as standard notation or RDF, and bring models in from RDF or a `.kpar` archive.
@@ -495,6 +790,9 @@ Every `sysmantic` command; `sysmantic help <command>` gives the details.
 | `query <sparql \| @file.rq> [--format csv]` | Answers a SPARQL query |
 | `export [--format text\|ttl\|trig\|nq]` | Writes the model as notation or RDF |
 | `update <changes.json> [--dry-run]` | Changes the model |
+| `diff [<rev> [<rev>] \| <path> <path> \| --pr <number>]` | Compares two versions of the model |
+| `review [--pr <number>]` | Writes a page to review a pull or merge request in a browser |
+| `merge <base> <ours> <theirs> <marker-size> <path>` | Git merge driver; writes the result to `<ours>` |
 | `import <file> [--force]` | Adds files from RDF or a `.kpar` archive |
 | `start`, `stop`, `restart` | Controls the model's server |
 | `inspect`, `status` | Shows this model's server, or all servers |
@@ -516,12 +814,18 @@ The tools Sysmantic gives AI agents.
 | `query` | Answers a SPARQL query |
 | `evaluate`, `verify` | Computes values and verdicts |
 | `update` | Changes the model |
+| `impact` | Says what edits would do to the model, without making them |
+| `diff` | Says what changed between two versions, element by element, with problems and verdicts |
+| `read_view_diff` | Gives how a change looks in a standard view, before and after |
+| `show_view_diff` | Shows you how a change looks in a standard view in VS Code |
+| `review` | Writes a pull or merge request's review page, with draft comments for you to publish |
 | `graph` | Shows you a graph in VS Code |
 | `show_view` | Shows you one of the standard views of an element in VS Code |
 | `read_view` | Gives what a standard view shows, as text or a picture |
 | `manual` | Gives a section of this manual |
 
-The manual is also available as MCP resources: `sysmantic://manual`, and one per section.
+The manual is also available as MCP resources: `sysmantic://manual`, and one per section. Two
+prompts, *Review a pull request* and *Explain my changes*, chain the change tools.
 
 ### VS Code commands and settings
 
@@ -593,3 +897,49 @@ idle-minutes = 15                  # how long an idle server keeps running (0: u
 indent = 4                         # spaces per level, or "tab"
 break-conditions = 3               # break and/or chains this long, one condition per line
 ```
+
+## Refactoring
+
+Refactoring uses the same reference-aware editing engine as `update`, with a review step.
+It currently supports `rename` and `move` for SysML and KerML declarations. New diagnostics,
+name collisions and references that would silently change target are refused; existing
+unrelated diagnostics may remain. This is a structural refactoring, not proof of behavioral
+equivalence.
+
+Write a request, for example `rename.json`:
+
+```json
+{"operations":[{"op":"rename","element":"Mission::Spacecraft","name":"Vehicle"}]}
+```
+
+Preview it (preview is the default; `--dry-run` makes that explicit):
+
+```sh
+sysmantic refactor rename.json --dry-run
+sysmantic refactor rename.json --dry-run --json > plan.json
+sysmantic refactor plan.json --apply
+```
+
+The JSON response includes exact before/after texts and patches, a semantic `impact`
+comparison (including its completeness and issues), diagnostics, and a `plan` containing
+operations, workspace, model version and reviewed document edits. Applying checks the model
+version and regenerates the edits under the write lock: a stale or modified plan is refused.
+Plans belong to their originating workspace server session; regenerate after restart or edits.
+A plan may contain model source text; store it as you would the model itself.
+
+Move operations specify a destination owner by qualified name, or a workspace-relative model
+file. References inside and outside the moved declaration are repaired as needed:
+
+```json
+{"operations":[{"op":"move","element":"Mission::Vehicle","owner":"Mission::Vehicles"}]}
+```
+
+`POST /refactor` accepts the same request and previews by default. To apply, send
+`{"plan": <returned-plan>, "dryRun": false}`. Use `dryRun: true` with a plan to revalidate
+without applying. The MCP `refactor` tool accepts the same fields. Arbitrary update operations
+such as delete or replace are not accepted by this interface.
+
+In VS Code, put the cursor on a declaration and use **Refactor… → Rename/Move…**, or **Sysmantic: Refactor Element…** from the Command Palette. A compact native modal dialog summarizes the element, destination, affected-file count,
+reference update count, and validation status. **Apply** revalidates the plan and applies one
+undoable workspace edit; **Cancel** leaves files alone. Existing open files stay in editor
+buffers; save them normally. Native F2 rename remains available.
