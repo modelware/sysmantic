@@ -8,9 +8,13 @@
   <a href="examples"><img src="https://img.shields.io/badge/examples-try-59A14F" alt="Examples"></a>
 </p>
 
-[Sysmantic](https://www.modelware.io/sysmantic), by [Modelware](https://www.modelware.io), checks, evaluates and queries SysML v2 and
-KerML models, from the command line, VS Code, notebooks and AI agents (MCP). The standard
+[Sysmantic](https://www.modelware.io/sysmantic), by [Modelware](https://www.modelware.io), checks, evaluates, queries and reviews SysML v2
+and KerML models, from the command line, VS Code, notebooks, CI and AI agents (MCP). The standard
 libraries are built in.
+
+> **Free semantic review of your pull requests.** For public repositories on GitHub, add
+> [one small workflow](#ci) and every pull request gets a comment saying what it changes in the
+> model, with a review page that shows each change in its views.
 
 ## Highlights
 
@@ -24,6 +28,11 @@ libraries are built in.
 - **SysML's standard views**: General, Interconnection, Action Flow, State Transition,
   Sequence, Grid and Geometry (3D) views, drawn from the model as you edit, and styled with
   your own CSS.
+- **Review what a change does to the model**: compare two versions element by element (added,
+  removed, renamed, moved, changed), with each change marked in the views it affects, the
+  problems it introduces or fixes, and the requirement verdicts it changes; in VS Code, on the
+  command line, and on pull and merge requests (GitHub, GitLab), where reviewers comment on the
+  changes and publish their comments as one review.
 - **A Model Explorer**: every element of the model, nested as declared, filtered by name or
   kind, and in step with the editor.
 - **The model as a graph**: elements and relationships drawn in an editor tab, to explore,
@@ -31,7 +40,9 @@ libraries are built in.
 - **Analysis in Python and notebooks**: SysML in cells, queries as tables, values and verdicts
   in Python, and the standard views drawn in Jupyter and VS Code notebooks.
 - **Agents that work on the live model**: MCP tools to read, compute, change and show graphs,
-  with every change answered by its diff and the problems it added or removed.
+  with every change answered by its diff and the problems it added or removed; and to explain a
+  change, read and show it in the views, preview edits before making them, and draft review
+  comments for you to publish.
 - **One model for everyone**: the editor, agents, the command line, CI and your own programs
   (over HTTP) share one server per model, unsaved edits included, answering in milliseconds.
 - **No configuration, no lock-in**: the folder is the model, the files stay the model, and it
@@ -97,7 +108,29 @@ find `sysmantic`, give its full path, such as `/Users/you/.local/bin/sysmantic`.
 
 ### CI
 
-In a GitHub Actions workflow (or any CI on macOS, Linux or Windows):
+**Semantic review of pull requests**, in GitHub Actions: the [Sysmantic Review](https://github.com/modelware/sysmantic-review)
+action comments each pull request with what it changes in the model, and links a review page
+that shows each change in its views. The page is Sysmantic in the browser: one file, nothing to
+install, and the model stays on the reviewer's machine. Add `.github/workflows/semantic-review.yml`:
+
+```yaml
+name: Semantic Review
+on: pull_request
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    permissions: { contents: read, pull-requests: write }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: modelware/sysmantic-review@v1
+```
+
+Free for public repositories on github.com and gitlab.com; private ones need
+[Sysmantic Professional](https://www.modelware.io/sysmantic) (`with: { license: "${{ secrets.SYSMANTIC_LICENSE }}" }`).
+The [manual](MANUAL.md#review-a-pull-request) has GitLab CI too.
+
+**Checks**, in a GitHub Actions workflow (or any CI on macOS, Linux or Windows):
 
 ```yaml
 - run: |
@@ -116,6 +149,7 @@ cd my-model
 sysmantic check                                      # problems in the whole model
 sysmantic evaluate 'Vehicle::mass' --unit kg         # a value
 sysmantic query 'SELECT ?p WHERE { ?p a sysml:Part }' # anything, in SPARQL
+sysmantic diff main                                  # what changed in the model since main
 ```
 
 The [manual](MANUAL.md) covers using Sysmantic in VS Code, with agents, on the command line, in
@@ -146,11 +180,20 @@ the `sysmantic` command:
 | Check after an edit | | 27 ms |
 | SPARQL query | 195 ms | 5 ms |
 
-The first run after installing or updating Sysmantic also prepares the standard libraries, once:
-about 1 s.
-
 The model stays loaded and current as files change, so the editor, agents and commands answer
 in milliseconds.
+
+## Editions
+
+| | Community | Professional |
+|---|:---:|:---:|
+| Modeling: editor, checks, values and verdicts, queries | ✓ | ✓ |
+| SysML's standard views | ✓ | ✓ |
+| Notebooks, command line, CI and AI agents | ✓ | ✓ |
+| Semantic diff of any two versions | ✓ | ✓ |
+| Pull request review, public repositories | ✓ | ✓ |
+| Pull request review, private repositories and enterprise servers | | ✓ |
+| | Free | [Talk to us](https://www.modelware.io/contact?topic=sysmantic-professional) |
 
 ## Support
 
