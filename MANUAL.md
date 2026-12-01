@@ -672,35 +672,103 @@ semantic-review:
 
 A conservative Git merge driver can resolve text conflicts caused by formatting or independent
 edits: different properties edited on each side (even on the same line), and elements added,
-removed, renamed or moved on one side while the other side changes different elements. It
+removed, renamed or moved on one side while the other side changes different elements, and an
+element renamed or moved on one side while the other changes its properties. It
 compares each side with the common ancestor, merges tokens (including notes), and checks that
 the result has exactly both sides' changes and parses successfully. It does not format the
 file: whitespace, line endings and notes are preserved, except where a branch edited them.
 
-Enable it for a repository after installing a `sysmantic` version with `merge` on your PATH:
+Set it up in a repository, with `sysmantic` on your PATH:
 
 ```sh
-echo '*.sysml merge=sysmantic' >> .gitattributes
-echo '*.kerml merge=sysmantic' >> .gitattributes
-git config merge.sysmantic.name 'Sysmantic semantic merge'
-git config merge.sysmantic.driver 'sysmantic merge "%O" "%A" "%B" %L "%P"'
-git config merge.sysmantic.recursive binary
+sysmantic merge setup
 ```
 
-Commit `.gitattributes`; each clone needs the local `git config` setup and the command installed.
-This applies to merges (including `git pull --no-rebase`) and `git rebase --merge` (including
+This adds the driver to `.gitattributes` (commit it) and configures this clone: the driver, and
+the merge check as the `pre-merge-commit` and `pre-commit` hooks (hooks of your own are left as
+they are; add `sysmantic merge check --fix` to them). Each clone runs `merge setup` once; in
+VS Code, a clone whose `.gitattributes` already asks for the driver is set up when it opens. The
+driver applies to merges (including `git pull --no-rebase`) and `git rebase --merge` (including
 `git pull --rebase` when using Git's merge backend). It does not apply to `git rebase --apply`.
 
 Both sides changing the same element differently (different values for one property, a rename
 on one side and a removal on the other, …), overlapping text or comment edits, invalid syntax,
-duplicate names and ambiguous matches remain conflicts. A conflict is marked as Git marks one,
-around the lines in conflict, with the current, ancestor and incoming text; when the lines
-themselves would merge but the model would not (both sides adding an element of the same name),
-the whole file is marked instead. Resolve conflicts and continue Git as usual.
+duplicate names and ambiguous matches remain conflicts. So do coupled changes: one side changing
+a type (or specialization, subsetting, redefinition, direction) and the other a value or
+multiplicity of the same element, unless the merged model has no problem either side does not.
+A merge that would create a problem neither side has is a conflict too. A conflict is marked as
+Git marks one, around the lines in conflict, with the current, ancestor and incoming text; when
+the lines themselves would merge but the model would not, the whole file is marked instead.
 
-This is a single-file driver: it does not resolve library names, prove type correctness, check
-cross-file constraints or settle Git's file-level rename/delete conflicts. Run `sysmantic check`
-after integrating changes. A clean merge is agreement on edits, not proof of model validity.
+**Before merging**, see what a merge would do:
+
+```sh
+sysmantic merge preview feature/landing-radar
+```
+
+It lists what the branch brings in (as `diff` does), the files that would conflict and why, coupled
+changes, and the problems the merge would create. It exits 1 if there are conflicts or problems.
+
+**After merging**, the merge check compares the whole merged model with both sides: a problem
+neither side has (a reference to an element the other side renamed, in a file only one side
+changed) stops the commit. With `--fix`, as the hooks run it, references still naming what one
+side renamed or moved are pointed at the new name and left unstaged; review them, stage them and
+commit again. Run it yourself with `sysmantic merge check [--fix]`, during or after a merge, or
+with two versions: `sysmantic merge check <ours> <theirs>`.
+
+**Resolving conflicts** element by element:
+
+```sh
+sysmantic merge conflicts                     # each conflict: what yours and theirs did
+sysmantic merge resolve Vehicle.sysml "Vehicle::mass=theirs" "Vehicle::Engine=ours"
+```
+
+`merge conflicts` checks each choice in the model: ✓ when taking that side leaves no problem the
+other choices do not have, ✗ with the problems it would leave. When only one side is ✓, or a merge
+rule decides, it suggests that side. `merge resolve` takes each element in conflict from the side
+you choose and merges the rest, then writes the file to check and stage.
+
+**Merge rules** (Sysmantic Professional; free for public repositories) settle conflicts a team
+decides the same way every time, in `sysmantic.toml`:
+
+```toml
+[merge]
+stricter-bounds = true
+owners = [{ elements = "Propulsion::**", branch = "propulsion/*" }]
+```
+
+- `stricter-bounds`: a value both sides changed, of an attribute a constraint uses as a bound,
+  takes the stricter of the two. The direction comes from the constraint, not the name:
+  `actual >= minRate` makes `minRate` a lower bound (higher is stricter), `actual <= ceiling` an
+  upper bound (lower is stricter). Both values need the same unit.
+- `owners`: the elements matched (qualified names; `*` within a name, `**` across names) take
+  the side of the branch named (`*` matches any text) when it is one of the two merged.
+
+A file whose conflicts the rules settle merges, each decision said (`took theirs (the stricter
+upper bound: 8['%'] over 12['%'])`), and the result is checked as any merge is. `merge preview`
+lists the decisions it would make. Rules apply to merges, not rebases (which have no branch
+being merged in). In `merge resolve`, `element:=value` sets the element's value after the side
+chosen. An agent can do the same over MCP (`merge_preview`, `merge_conflicts`, `merge_resolve`).
+
+Merging model files element by element, the merge check and the reference fixes are free
+everywhere. The **Merge** page and the merge rules are part of Sysmantic Professional, and free for
+public repositories on github.com and gitlab.com: those whose merge base and incoming branch are
+both commits of the public repository. Without either, a merge settles nothing by rule and says
+so; `sysmantic merge entitled <branch>` tells whether a merge may use them.
+
+**In VS Code**, merging needs no git commands: **Merge Branch…** (in Source Control's title bar, or
+the command palette) opens the **Merge** page for the branch picked, before anything changes. It
+shows what the branch brings in, what the merge rules settle and why, the references fixed on the
+way, and a card for each decision: the element as it was and as each team left it (each side by
+the author of its branch, ✓ or ✗ in the model, **See in a view**), a **Choose** for each side and
+the value to keep or enter. **Merge** then merges, applies the decisions and fixes, checks the whole
+model and commits (nothing is pushed). A repository not set up yet is set up by the first merge,
+its `.gitattributes` committed on its own. A merge started elsewhere that stops on model
+conflicts offers the page to finish it (**Finish Merge**). **Sysmantic Merge Conflicts** in Source
+Control also lists the conflicts during a merge, with **Take Yours** and **Take Theirs**.
+
+A clean merge is agreement on edits; run `sysmantic check` after integrating changes for the
+model's full verdict.
 
 ### Export and import
 
