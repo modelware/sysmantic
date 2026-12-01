@@ -33,6 +33,11 @@ libraries are built in.
   problems it introduces or fixes, and the requirement verdicts it changes; in VS Code, on the
   command line, and on pull and merge requests (GitHub, GitLab), where reviewers comment on the
   changes and publish their comments as one review.
+- **Merge two teams' work as a model**: git merges model files element by element, not line by
+  line, each merge is checked as a model, and references follow elements renamed on the other
+  branch. In VS Code, the Merge page shows what a merge would do before it changes anything,
+  with each remaining decision side by side in the views, and merges in one click. Merge rules
+  settle the conflicts your team decides the same way every time.
 - **A Model Explorer**: every element of the model, nested as declared, filtered by name or
   kind, and in step with the editor.
 - **The model as a graph**: elements and relationships drawn in an editor tab, to explore,
@@ -171,14 +176,14 @@ Jupyter notebook that sends SPARQL queries to the model's Sysmantic server and c
 ## Performance
 
 On [Airbus's Apollo 11 model](https://github.com/airbus/apollo-11-sysml-v2) (28 files, about
-7,200 lines, with the standard libraries: about 143,000 facts), on an Apple M4, end to end from
+7,200 lines, with the standard libraries: about 148,000 facts), on an Apple M4, end to end from
 the `sysmantic` command:
 
 | Operation | Cold (server starting) | Warm (server running) |
 |---|---:|---:|
-| Check the whole model | 121 ms | 24 ms |
-| Check after an edit | | 27 ms |
-| SPARQL query | 195 ms | 5 ms |
+| Check the whole model | 129 ms | 24 ms |
+| Check after an edit | | 31 ms |
+| SPARQL query | 246 ms | 5 ms |
 
 The model stays loaded and current as files change, so the editor, agents and commands answer
 in milliseconds.
@@ -190,9 +195,9 @@ in milliseconds.
 | Modeling: editor, checks, values and verdicts, queries | ✓ | ✓ |
 | SysML's standard views | ✓ | ✓ |
 | Notebooks, command line, CI and AI agents | ✓ | ✓ |
-| Semantic diff of any two versions | ✓ | ✓ |
-| Pull request review, public repositories | ✓ | ✓ |
-| Pull request review, private repositories and enterprise servers | | ✓ |
+| Semantic diff and merge of any two versions | ✓ | ✓ |
+| Semantic pull request review | Public repositories | ✓ |
+| Semantic merge UI | Public repositories | ✓ |
 | | Free | [Talk to us](https://www.modelware.io/contact?topic=sysmantic-professional) |
 
 ## Support
