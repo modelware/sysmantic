@@ -46,8 +46,221 @@ milliseconds.
 
 - **The model's folder** is the nearest one upward with a `sysmantic.toml` (it can be empty), or
   else the folder you are in.
+- **Projects:** a folder with a `.project.json` is a project, as in the SysML v2 standard
+  libraries. The file follows KerML's project information (`name`, `version`, `description`, and
+  `usage`: the projects it uses). A project's files see the project's own elements, those of the
+  projects its `usage` names and the standard libraries, so two projects can declare the same
+  names. A usage names another project of the folder by an IRI a `.workspace.json` at the root
+  gives it, or by its publisher and name (`pkg:acme/vehicle-parts` for the project `Vehicle
+  Parts` of publisher `acme`); the OMG IRIs of the standard libraries name the built-in ones.
+  A project installed elsewhere (by a package manager, or copied) is found through `libraries` in
+  `sysmantic.toml`: list the folder it is installed in (`libraries = [".deps"]`), and each
+  subfolder with a `.project.json` is matched to a usage by its publisher and name; of several
+  versions, the one the usage's `versionConstraint` gives, else the highest. Only the installed
+  projects a usage names are loaded, and a folder of projects keeps the standard libraries.
+  `sysmantic check` reports a usage that names nothing. Files outside any project see everything,
+  as before. A qualified name that several projects declare is not guessed at: `evaluate`,
+  `verify`, `export --element` and the views say which projects declare it, and `--project <name>` (`project` in
+  a request) chooses one. Queries ask the whole workspace; `query --project <name>` (or the
+  project picker in the query panel) asks only what that project sees, and `eval:project(?e)`
+  gives the project an element is in. `sysmantic projects` lists the projects and what each uses.
+  Semantic diff, review and merge read each version with its projects, so a change in one
+  project never shows up as a change in another that declares the same names.
+- **Kinds:** the model site's Kinds tab shows the model by kind of SysML element, the same for any
+  SysML model:
+
+  | Kind | What it holds |
+  |---|---|
+  | Stakeholders | The parts and other elements named as the `stakeholder` of a concern or requirement, each with the concerns it holds and the requirements it is a stakeholder of |
+  | Concerns | Concerns, each with the stakeholders that hold it, the requirements and viewpoints that frame it, and the views that address it |
+  | Requirements | Requirements, each with the parts that satisfy it, the verification cases that verify it, the requirements it is derived from or refines, and the concerns it frames |
+  | Use Cases | Use cases, each with its actors, its subject, the concerns it is driven by and the views that invoke it |
+  | Occurrences | The occurrences of no other kind (segments, missions, campaigns), each with what follows it, its time slices and other members, and the requirements it satisfies |
+  | Actions | Actions, with what performs each, what each is allocated to, and what follows each |
+  | States | States, each with the parts that exhibit it and the states its transitions lead to |
+  | Parts | Parts, each with the parts it is allocated to or allocated from, its members, its ports, and the actions it performs |
+  | Interconnections | Ports, connections, interfaces, flows and the items that flow, with what each connects or carries |
+  | Allocations | Allocation definitions and named allocations, each with what it allocates and what to |
+  | Attributes | Attributes, and the measures of effectiveness and performance (`#moe`, `#mop`), each with what owns it, the analyses that evaluate it and the attributes it is computed from |
+  | Analyses | Analysis cases, calculations and constraints |
+  | Trade Studies | Trade studies (what specializes `TradeStudies::TradeStudy`) |
+  | Verifications | Verification cases, each with the requirements it verifies and its subject |
+  | Views | Views, viewpoints and renderings, with what each exposes |
+  | Metadata | Metadata definitions and metadata declared in a package, each with what it is about |
+
+  Each kind lists all of its elements: its definitions and its usages, nested ones included,
+  wherever they are declared. A part's subparts are parts, a requirement's subrequirements are
+  requirements, and an action inside a part is an action. Each element is in the section of its
+  own kind, under what it is nested in when that is in the same section. A kind's count, its
+  bars, the patterns' boxes and the gaps all count this same set, so the pages agree. Attributes
+  nested in an element are its features, shown on its page. A top-level reference (`ref`) is
+  listed where its type is: `ref spare : Vehicle` with the parts, `ref gravity : Real` with the
+  attributes.
+
+  What the model's own `library package`s declare is placed by its kind too, in a **From
+  libraries** section, marked with a book and not counted with the model's elements: a method's
+  requirement definitions with the requirements, its metadata definitions in Metadata. Declare a
+  method's kinds, and any definitions meant for reuse, in a `library package`, and the system
+  itself in plain `package`s: the method's kinds then head the sections (Need, Objective rather
+  than `requirement`).
+
+  Each kind lists the SysML relationships its elements take part in or can,
+  each in both directions and by SysML's own word for it (a concern's stakeholders and what frames
+  it; a part's parts, time slices, ports, attributes, what it is allocated to and from, what it
+  performs and exhibits, what it satisfies, and the views exposing it), and how many of each the
+  model has. Each element's page
+  lists the same relationships with what it is related to through each, or none yet, and the method
+  definition it is of at the top. Each element is placed by its kind, and grouped by the
+  method definition it specializes when the model is built on a method library of its own (a
+  `library package`): Need, Goal, Objective rather than `requirement`. Then Traceability: the
+  satisfy, allocate, verify, derive, refine, perform, connect and succession relationships, the method's own
+  dependencies by their names, and the gaps: requirements nothing satisfies or verifies,
+  actions allocated to nothing, states exhibited by nothing, ports connected to nothing. An
+  element is covered when it, its definition or one of its usages has the relationship; when the
+  element of its kind it is nested in does; when everything of its kind nested in it does; and,
+  for a requirement, when everything that refines it or is derived from it does. An action inside
+  a part is that part's, and a state inside a part is exhibited by it. When
+  a method has its own trace kinds or stakeholders, `[site]` in `sysmantic.toml` says what they
+  are:
+
+  ```toml
+  [site.means]          # a dependency marked #Satisfies is a satisfy
+  "SEMethod::Satisfies" = "satisfy"
+  "SEMethod::AllocatedTo" = "allocate"
+
+  [site.kinds]          # what specializes SEMethod::Stakeholder is listed with the stakeholders
+  "SEMethod::Stakeholder" = "stakeholders"
+  ```
+
+  `means` takes `satisfy`, `allocate`, `verify`, `derive`, `refine` or `perform`;
+  `kinds` takes a kind's id (`stakeholders`, `concerns`, `requirements`,
+  `use-cases`, `occurrences`, `actions`, `states`, `parts`, `interconnections`, `allocations`,
+  `attributes`, `analyses`, `trade-studies`, `verifications`, `views`, `metadata`) or `other`.
+- **The model site** (Sysmantic Professional; free for public repositories): `sysmantic site` opens the model in the browser for people who do not open
+  it in an editor: a page per kind, with its relationships, its gaps and its elements. Each element shows its relationships, the patterns it takes part in, a
+  General View of it in SysML's notation, the standard views that suit it (Interconnection for
+  parts and interconnections, Action Flow for actions, Action Flow and Sequence for use
+  cases, State Transition for states, Sequence for occurrences), its other relationships and its text, and links lead from one element to the next. It reads the model
+  live: save a file and reload. With several projects, a picker shows one project or the whole
+  workspace. `title` and `subtitle` under `[site]` in `sysmantic.toml` head it.
+
+  In VS Code, **Sysmantic: Open Model Site**, or the globe in the Model Explorer's title bar,
+  opens it.
+
+  To publish it, `sysmantic site --output <folder>` writes the site as files to put on any web host
+  (GitHub Pages, GitLab Pages, a web server). Visitors need nothing installed: the model is read in
+  their browser. The published site shows the model as it was when written, so write it again
+  when the model changes. Open it through a web host, not from disk.
+
+  The site, live or published, is free for a model in a public repository on github.com or
+  gitlab.com (the commit checked out, or the last one pushed, is there). Any other model needs a
+  Sysmantic Professional licence key (`SYSMANTIC_LICENSE`; in CI, from a secret).
+
+  On the left, four tabs choose what to browse: **Namespaces**, the model as it is nested (as in
+  VS Code's Model Explorer); **Kinds**, the same for every model: each kind, which opens to
+  list its elements; **Patterns**, groups of kinds that SysML relationships link (a requirement
+  satisfied by a part and verified by a verification case, say), with how completely the model
+  fills each; and **Documents**, your own pages and notebooks (below). Each tab has a filter.
+  The page you choose fills the rest. Each kind's page starts with its relationships: for each,
+  how many of its elements have one, each element with what it relates to (or only those with
+  none); then the relationships the model has none of yet.
+
+  Clicking an element anywhere opens it in a pane over the page; its links open in the same pane,
+  with Back, and **Open page** goes to its own page. **Traces** on an element follows its
+  traceability one to three steps, a column for each kind. **Search** (⌘K or Ctrl K)
+  finds any element by name or description. The buttons at the top right set the colours: as the system is, light or dark.
+- **Your method's pages:** pages of your own, in Markdown, show the model the way your method
+  reads it, and the site opens on them. Name their folder, and the folder of the SPARQL queries
+  they use, under `[site]`:
+
+  ```toml
+  [site]
+  title = "Artemis"
+  logo = "method/logo.svg"            # beside the title: an SVG, PNG or JPEG file, or its web address
+  home = "method/overview.md"         # optional: where the logo and title lead: a page, or a web address
+  pages = ["method", "notebooks"]     # Markdown, HTML and Jupyter notebooks, in name order
+  queries = "model/queries"           # optional: .rq files pages may name, listed under Queries
+  ```
+
+  A subfolder of a pages folder is a category of pages (`method/System design/…`); with several
+  folders, each folder's own pages are under its name. A notebook shows its text, its code folded
+  away, and the tables, charts and images it showed when it was last run and saved. An HTML page
+  shows as it is, with its own styles and scripts, and the files beside it that it links to; it
+  follows the site's Light or Dark through its address (`?theme=light` or `?theme=dark`) and
+  `prefers-color-scheme`, and is loaded again when they change. A page that changes its colours in
+  place posts `{ type: "theme-listener" }` to its parent once loaded; the site then sends it
+  `{ type: "theme", theme: "dark" }` (or `"light"`) instead, and the reader stays where they were.
+  A page shows a model element beside itself by posting `{ type: "show-element", element:
+  "Package::Part" }` (a qualified name or the element's IRI) to its parent.
+
+  A notebook rendered beside itself as `X.ipynb.html`, no older than the notebook, shows as that
+  page instead: its outputs as they were rendered. The `sysmantic` Python package renders it so,
+  without the code, in light or dark, with links to other notebooks leading to their pages and
+model elements in its tables opening beside it when clicked:
+
+  ```sh
+  jupyter nbconvert --execute --to sysmantic notebooks/*.ipynb
+  ```
+
+  Each page has a download button at its top right, offering **PDF** (the page alone, in light colours;
+  choose *Save as PDF*) and **Markdown** (its text with each card's answer as a table, as shown at that
+  moment).
+
+  A page is listed by its first heading, or by a `title:` in front matter at its top (`---`,
+  `title: Overview`, `---`) when the list should name it differently from its heading.
+
+  A page can show an image from its folder, or from a web address, at a size and floated beside
+  the text: `![Logo](./logo.svg){width=96 .right}` (`width=` or `height=` in pixels, `.right` or
+  `.left`).
+
+  A page is ordinary Markdown with query blocks. Each block holds its options and then its
+  SPARQL, runs it, and draws the answer, live, as a card with its title, a CSV download and the
+  SPARQL behind it:
+
+  ````markdown
+  # Design Solution
+
+  ```query
+  title: Element presence by phase
+  show: grid
+  rows: element
+  columns: phase
+  value: functions
+  SELECT ?element ?phase ?functions WHERE { … }
+  ```
+  ````
+
+  A query several pages share can live in a file of its own: `query <name>` runs `<name>.rq` from
+  the folder `queries` names, its first lines `# title:` and `# description:` heading the card.
+  Its first lines can also say how it shows, as a block's options do (`# show: tree`,
+  `# levels: class, element, child`); a block's own options win. With nothing said, an answer of
+  how many of a `total` are `passing` shows as a check, one row of figures as tiles, a yes or no as
+  that, and anything else as a table. A CONSTRUCT or DESCRIBE query shows as a graph, drawn as the
+  graph view draws it (with a saved view's `# graph:` options), or as its triples. Each query is also listed under **Queries**, drawn the same
+  way. The options:
+
+  | `show:` | Draws | Options |
+  |---|---|---|
+  | `table` (the default) | the rows, to sort and filter | `columns:` which, in order |
+  | `grid` | rows by columns, a value in each cell | `rows:`, `columns:`, `value:`, `color:`, `colors:`, `order:` |
+  | `bars` | a bar for each label | `label:`, `value:`, `series:` (stacked), `colors:` |
+  | `tree` | a numbered breakdown | `levels:` (each row a path through them), `tag:` |
+  | `tiles` | figures | one per variable, or `label:`, `value:`, `of:` per row |
+  | `list` | the values, side by side | `value:` |
+  | `checks` | a row per check, how many of its `total` are `passing` | `label:`, `total:`, `passing:`, `detail:` |
+  | `sankey` | flows from one thing to another, as wide as their value | `from:`, `to:`, `value:` |
+  | `scatter` | a dot for each row at its x and y | `x:`, `y:`, `label:`, `color:`, `size:` |
+  | `treemap` | nested boxes, as large as their value | `levels:`, `value:` |
+
+  Any card can also take `switch:`, a variable whose values become buttons that narrow the card to
+  one of them (a phase, say); and `id:`, a name another card's `filter:` points to: choosing a cell
+  of that card's grid narrows this one to the cell's row and column. `title:` and `description:`
+  override the query's own. `colors:` names a value's colour
+  (`both = good, conflict = critical`), from `s1` to `s8`, `good`, `warning`, `serious`,
+  `critical`, `neutral` and `accent`. Elements in an answer, as IRIs or by a name no other element
+  has, link to them; `[text](other-page.md)` links to another page.
 - **The server starts and stops on its own:** it starts when needed and stops after 15 idle
-  minutes. `sysmantic start` and `sysmantic stop` control it yourself.
+  minutes. An open model site counts as use: the server stays up while any site page is open (even in a tab the browser has put to sleep), and the idle time starts when the last one closes. `sysmantic start` and `sysmantic stop` control it yourself.
 - **Staying up to date:** when a newer Sysmantic is out, a command in your terminal says so in one
   line, with how to update. It checks GitHub at most once a day and sends nothing about your
   model; `SYSMANTIC_NO_UPDATE_CHECK=1` turns it off. The VS Code extension updates itself.
@@ -341,7 +554,7 @@ Code and agents see.
 | `%sysml <expression>` | Gives a value: `%sysml Rover::rover.mass` gives `1900 kg` |
 | `%sysml check` | Gives the model's problems |
 | `%sysml clear` | Removes the SysML the notebook added |
-| `%%sparql [-o var] [--no-entailment]` | Gives a query's answer as a table (true or false for an `ASK`). With `-o`, keeps it in `var` instead of showing it. |
+| `%%sparql [-o var] [--no-entailment] [--project name]` | Gives a query's answer as a table (true or false for an `ASK`). With `-o`, keeps it in `var` instead of showing it; with `--project`, asks only what that project sees. |
 | `%viz [--view=V] <element>` | Draws one of the [standard views](#see-it-in-the-standard-views) of an element |
 
 `%viz` options:
@@ -367,11 +580,15 @@ export.
 | `sysmantic.query(sparql)` | As `%%sparql`: a pandas table, true or false, or N-Triples for a `CONSTRUCT` |
 | `sysmantic.sysml(text, name)` | As `%%sysml`: adds SysML under `name`, replacing what was there |
 | `sysmantic.view(element, kind, highlight=[…], fade=False, note=None, style=None, height=None)` | As `%viz` |
-| `sysmantic.table(df, formats=None)` | Shows a table as a report does: no row numbers, text left, numbers right; `formats` by column (`{"mass (kg)": "{:.2f}"}`) |
+| `sysmantic.table(df, formats=None)` | Shows a table as a report does: no row numbers, text left, numbers right; `formats` by column (`{"mass (kg)": "{:.2f}"}`); a column of model elements (or of lists of them) shows their names, with the qualified name on hover |
+| `sysmantic.name(iri)`, `sysmantic.qualified_name(iri)` | An element's name (`Part`) or qualified name (`Package::Part`), from the IRI a query answers with |
+| `sysmantic.element(iri, label=None)` | An element as HTML for a table cell or a page: its name, or `label`, with its qualified name on hover; a site page opens it when clicked |
 | `sysmantic.model()` | The notebook's model, with these and `check()` and `drop(name=None)` |
 
 A problem (an element that does not exist, a view that does not apply) raises
-`sysmantic.SysmanticError` with the reason.
+`sysmantic.SysmanticError` with the reason. With several projects (see Projects), each of these
+takes `project=` (a project's name), and `sysmantic.Model(folder, project=…)` sets it for all; a
+name several projects declare raises the error until a project is chosen.
 
 For example, a trade study that writes each candidate into the model, and lets the model compute
 its mass and decide its requirement. The model gives the drone's battery mass as a `default`, so a
@@ -403,8 +620,17 @@ sysmantic.table(pd.DataFrame(rows), {"takeoff mass (kg)": "{:.3f}"})
 
 While the notebook runs, the SysML it adds is part of the model everywhere: in VS Code's
 problems, Model Explorer and views, and for agents. The views draw when the notebook runs, in
-Jupyter or VS Code. Opened elsewhere, a notebook shows its tables and charts, and a placeholder
-for each view.
+Jupyter or VS Code, and in the page it renders to. Opened elsewhere, a notebook shows its tables
+and charts, and a placeholder for each view.
+
+To render a notebook as a page of its own, run it and write `X.ipynb.html` beside it: its outputs
+without the code, in the reader's light or dark colours, its Plotly charts and views drawn, and
+its links to other notebooks leading to their pages. A model's site shows that page for the
+notebook.
+
+```sh
+jupyter nbconvert --execute --to sysmantic Overview.ipynb
+```
 
 ### Change the model
 
@@ -829,7 +1055,7 @@ requests.post(f"{url}/update", json=change).raise_for_status()
 ```
 
 Answers come as JSON, CSV, TSV or XML. `/check`, `/evaluate`, `/verify`, `/export` and
-`/inspect` work like the commands.
+`/inspect` work like the commands, and `/projects` lists the projects (see Projects).
 
 ### Check it in CI
 
@@ -853,9 +1079,11 @@ Every `sysmantic` command; `sysmantic help <command>` gives the details.
 | Command | What it does |
 |---|---|
 | `check [files]` | Reports problems |
-| `evaluate <target> [--context <element>] [--unit <unit>]` | Computes values |
-| `verify <target>` | Decides constraints and requirements |
-| `query <sparql \| @file.rq> [--format csv]` | Answers a SPARQL query |
+| `evaluate <target> [--context <element>] [--unit <unit>] [--project <name>]` | Computes values |
+| `verify <target> [--project <name>]` | Decides constraints and requirements |
+| `query <sparql \| @file.rq> [--format csv] [--project <name>]` | Answers a SPARQL query |
+| `projects` | Lists the projects and what each uses |
+| `site [--no-open] [--output <dir>]` | Opens the model site in the browser, or writes it as files to publish |
 | `export [--format text\|ttl\|trig\|nq]` | Writes the model as notation or RDF |
 | `update <changes.json> [--dry-run]` | Changes the model |
 | `diff [<rev> [<rev>] \| <path> <path> \| --pr <number>]` | Compares two versions of the model |
@@ -947,6 +1175,7 @@ The shortcuts and functions you can use in queries.
 | `eval:text` | the value as shown, or why it cannot be computed |
 | `eval:verdict`, `eval:why` | a verdict, and why |
 | `eval:name`, `eval:qualifiedName` | an element's name and qualified name |
+| `eval:project` | the project an element is in (none for a library's, or a file in no project) |
 
 Each function takes an element, a qualified name or an expression, and optionally the elements
 to read it in and a unit.
@@ -956,9 +1185,11 @@ to read it in and a unit.
 A `sysmantic.toml` at the model's root holds its settings, all optional.
 
 ```toml
-libraries = ["../sysml.library"]   # other libraries: .kpar archives or folders
+libraries = ["../sysml.library"]   # other libraries: .kpar archives, or folders of them or of
+                                   # installed projects (see Projects)
 exclude = ["build"]                # folders that are not part of the model
-port = 7878                        # a fixed address for programs (default: any free port)
+port = 7878                        # a fixed address for programs (default: the one it had
+                                   # last, when free, else any free port)
 idle-minutes = 15                  # how long an idle server keeps running (0: until stopped)
 
 [format]
