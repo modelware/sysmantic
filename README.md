@@ -143,31 +143,26 @@ Free for public repositories on github.com and gitlab.com; private ones need
 [Sysmantic Professional](https://www.modelware.io/sysmantic) (`with: { license: "${{ secrets.SYSMANTIC_LICENSE }}" }`).
 The [manual](MANUAL.md#review-a-pull-request) has GitLab CI too.
 
-**The model site on GitHub Pages**, rebuilt on each push (Settings › Pages › Source: GitHub
-Actions). Add `.github/workflows/site.yml`:
+**The model site on GitHub Pages**, rebuilt on each push with the
+[Sysmantic Site](https://github.com/modelware/sysmantic-site) action (Settings › Pages › Source:
+GitHub Actions). Add `.github/workflows/site.yml`:
 
 ```yaml
 name: Site
 on: { push: { branches: [main] } }
-permissions: { contents: read, pages: write, id-token: write }
 jobs:
-  build:
+  site:
     runs-on: ubuntu-latest
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: { name: github-pages, url: "${{ steps.site.outputs.url }}" }
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          curl -fsSL https://github.com/modelware/sysmantic/releases/latest/download/install.sh | sh
-          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: sysmantic site --output _site
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: _site }
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment: { name: github-pages }
-    steps:
-      - uses: actions/deploy-pages@v4
+      - id: site
+        uses: modelware/sysmantic-site@v1
 ```
+
+Free for public repositories on github.com; private ones need Sysmantic Professional
+(`with: { license: "${{ secrets.SYSMANTIC_LICENSE }}" }`).
 
 **Checks**, in a GitHub Actions workflow (or any CI on macOS, Linux or Windows):
 
