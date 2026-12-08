@@ -8,7 +8,7 @@
   <a href="examples"><img src="https://img.shields.io/badge/examples-try-59A14F" alt="Examples"></a>
 </p>
 
-[Sysmantic](https://www.modelware.io/sysmantic), by [Modelware](https://www.modelware.io), checks, evaluates, queries and reviews SysML v2
+[Sysmantic](https://www.modelware.io/sysmantic), by [Modelware](https://www.modelware.io), checks, evaluates, queries, reviews and publishes SysML v2
 and KerML models, from the command line, VS Code, notebooks, CI and AI agents (MCP). The standard
 libraries are built in.
 
@@ -42,6 +42,14 @@ libraries are built in.
   kind, and in step with the editor.
 - **The model as a graph**: elements and relationships drawn in an editor tab, to explore,
   filter and save with the model.
+- **The model as a site, for the whole team**: `sysmantic site` opens the model in the browser,
+  by namespace, by kind (stakeholders, requirements, actions, parts…) and by pattern
+  (traceability, allocation, decomposition), with how completely the model fills each and what
+  is missing; each element on a page of its own, with its relationships, diagrams and text; and
+  your method's own pages and notebooks, with live queries. `sysmantic site --output` publishes
+  it to GitHub Pages or any web server, with nothing for visitors to install. See
+  [Apollo 11's](https://www.modelware.io/apollo-11-sysml-v2). Free for public repositories on github.com and gitlab.com;
+  others need Sysmantic Professional.
 - **Analysis in Python and notebooks**: SysML in cells, queries as tables, values and verdicts
   in Python, and the standard views drawn in Jupyter and VS Code notebooks.
 - **Agents that work on the live model**: MCP tools to read, compute, change and show graphs,
@@ -134,6 +142,32 @@ jobs:
 Free for public repositories on github.com and gitlab.com; private ones need
 [Sysmantic Professional](https://www.modelware.io/sysmantic) (`with: { license: "${{ secrets.SYSMANTIC_LICENSE }}" }`).
 The [manual](MANUAL.md#review-a-pull-request) has GitLab CI too.
+
+**The model site on GitHub Pages**, rebuilt on each push (Settings › Pages › Source: GitHub
+Actions). Add `.github/workflows/site.yml`:
+
+```yaml
+name: Site
+on: { push: { branches: [main] } }
+permissions: { contents: read, pages: write, id-token: write }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -fsSL https://github.com/modelware/sysmantic/releases/latest/download/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: sysmantic site --output _site
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: _site }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: { name: github-pages }
+    steps:
+      - uses: actions/deploy-pages@v4
+```
 
 **Checks**, in a GitHub Actions workflow (or any CI on macOS, Linux or Windows):
 
